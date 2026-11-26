@@ -3,6 +3,9 @@
 Production-ready HTTP middleware for `net/http`, with no third-party
 dependencies. Every middleware is a `func(http.Handler) http.Handler`.
 
+
+Use `NewBoundedMemoryRateLimitStore(maxKeys)` as `RateLimitConfig.Store` to cap in-memory keys. At capacity, new keys receive the configured limit status while known keys retain their budgets. When a trusted proxy appends X-Forwarded-For but does not sanitize X-Real-IP, pass `WithoutRealIPHeader()` to `RealIP`. CORS sends Vary on the origin and preflight headers that affect its response.
+
 ## Table of contents
 
 - [Composition](#composition)

@@ -322,3 +322,27 @@ func TestMemoryStoreSharedAcrossWindowsKeepsLongBudgets(t *testing.T) {
 		t.Error("a bucket that is back to full was kept")
 	}
 }
+
+func TestBoundedMemoryRateLimitStore(t *testing.T) {
+	store := NewBoundedMemoryRateLimitStore(1)
+	now := time.Unix(100, 0)
+	store.now = func() time.Time { return now }
+	take := func(key string) RateLimitResult {
+		t.Helper()
+		got, err := store.Take(context.Background(), key, 2, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if !take("known").Allowed || take("new").Allowed || len(store.buckets) != 1 {
+		t.Fatal("store exceeded capacity")
+	}
+	if !take("known").Allowed || take("known").Allowed {
+		t.Fatal("known key lost its budget")
+	}
+	now = now.Add(time.Minute)
+	if !take("new").Allowed || len(store.buckets) != 1 {
+		t.Fatal("refilled key was not reclaimed")
+	}
+}

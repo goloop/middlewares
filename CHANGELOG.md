@@ -5,9 +5,9 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.1] - 2026-11-26
+## [1.1.0] - 2026-11-26
 
-Read all forwarded address header lines.
+Read all forwarded address header lines and allow disabling the X-Real-IP fallback. Vary CORS responses by the request headers that determine them. Add an optional capacity limit for the in-memory rate limiter.
 
 ## [1.0.0] - 2026-10-18
 

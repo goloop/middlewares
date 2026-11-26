@@ -95,3 +95,17 @@ func TestCORSWildcardCredentialsPanics(t *testing.T) {
 	}()
 	CORS(WithAllowedOrigins("*"), WithAllowCredentials())
 }
+
+func TestCORSVariesWhenOriginIsMissingOrDenied(t *testing.T) {
+	h := CORS(WithAllowedOrigins("https://app.example.com"))(ok200("ok"))
+	for _, origin := range []string{"", "https://outside.example.com", "https://app.example.com"} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		rec.Header().Add("Vary", "Accept-Encoding")
+		h.ServeHTTP(rec, req)
+		if got := rec.Header().Values("Vary"); len(got) != 2 || got[0] != "Accept-Encoding" || got[1] != "Origin" {
+			t.Errorf("origin %q: Vary = %q", origin, got)
+		}
+	}
+}

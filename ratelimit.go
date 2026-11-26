@@ -219,6 +219,7 @@ type MemoryRateLimitStore struct {
 	mu      sync.Mutex
 	buckets map[string]*bucket
 	now     func() time.Time
+	maxKeys int
 
 	// lastSweep is when idle buckets were last dropped. Without it the map
 	// grows with every key ever seen, and the keys are usually addresses.
@@ -245,6 +246,18 @@ func NewMemoryRateLimitStore() *MemoryRateLimitStore {
 	}
 }
 
+// NewBoundedMemoryRateLimitStore limits the number of keys held in memory.
+// A new key is denied when capacity is full until an existing bucket refills.
+// Requests for existing keys keep using their own budgets. maxKeys must be positive.
+func NewBoundedMemoryRateLimitStore(maxKeys int) *MemoryRateLimitStore {
+	if maxKeys < 1 {
+		panic("middlewares: rate limit store capacity must be positive")
+	}
+	store := NewMemoryRateLimitStore()
+	store.maxKeys = maxKeys
+	return store
+}
+
 // Take records an attempt and reports whether it is allowed.
 func (s *MemoryRateLimitStore) Take(
 	_ context.Context,
@@ -256,12 +269,19 @@ func (s *MemoryRateLimitStore) Take(
 	defer s.mu.Unlock()
 
 	now := s.now()
-	s.sweep(now, window)
+	sweepInterval := window
+	if s.maxKeys > 0 {
+		sweepInterval = min(window, time.Second)
+	}
+	s.sweep(now, sweepInterval)
 
 	rate := float64(limit) / window.Seconds() // tokens per second
 
 	b, ok := s.buckets[key]
 	if !ok {
+		if s.maxKeys > 0 && len(s.buckets) >= s.maxKeys {
+			return RateLimitResult{RetryAfter: sweepInterval}, nil
+		}
 		b = &bucket{tokens: float64(limit), seen: now}
 		s.buckets[key] = b
 	} else {

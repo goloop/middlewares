@@ -82,6 +82,14 @@ func CORS(opts ...CORSOption) Middleware {
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h := w.Header()
+			if cfg.allowAll || len(cfg.origins) != 0 || r.Method == http.MethodOptions {
+				h.Add("Vary", "Origin")
+			}
+			if r.Method == http.MethodOptions {
+				h.Add("Vary", "Access-Control-Request-Method")
+				h.Add("Vary", "Access-Control-Request-Headers")
+			}
 			origin := r.Header.Get("Origin")
 			if origin == "" {
 				// Not a cross-origin request.
@@ -90,13 +98,11 @@ func CORS(opts ...CORSOption) Middleware {
 			}
 
 			allowed := cfg.allowAll || cfg.origins[origin]
-			h := w.Header()
 			if allowed {
 				if cfg.allowAll && !cfg.credentials {
 					h.Set("Access-Control-Allow-Origin", "*")
 				} else {
 					h.Set("Access-Control-Allow-Origin", origin)
-					h.Add("Vary", "Origin")
 				}
 				if cfg.credentials {
 					h.Set("Access-Control-Allow-Credentials", "true")
@@ -117,8 +123,6 @@ func CORS(opts ...CORSOption) Middleware {
 					if cfg.maxAge > 0 {
 						h.Set("Access-Control-Max-Age", strconv.Itoa(cfg.maxAge))
 					}
-					h.Add("Vary", "Access-Control-Request-Method")
-					h.Add("Vary", "Access-Control-Request-Headers")
 				}
 				w.WriteHeader(http.StatusNoContent)
 				return

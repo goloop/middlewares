@@ -15,7 +15,8 @@ const (
 )
 
 type realIPConfig struct {
-	trusted []*net.IPNet
+	trusted      []*net.IPNet
+	ignoreRealIP bool
 }
 
 // RealIPOption configures the RealIP middleware.
@@ -32,6 +33,12 @@ func WithTrustedProxies(cidrs ...string) RealIPOption {
 			}
 		}
 	}
+}
+
+// WithoutRealIPHeader restricts forwarded address resolution to
+// X-Forwarded-For. Use it when trusted proxies do not sanitize X-Real-IP.
+func WithoutRealIPHeader() RealIPOption {
+	return func(c *realIPConfig) { c.ignoreRealIP = true }
 }
 
 // TrustLoopbackProxies trusts the loopback ranges (127.0.0.0/8 and ::1/128),
@@ -134,8 +141,8 @@ func (c *realIPConfig) forwardedIP(r *http.Request) string {
 			}
 		}
 	}
-	if v := strings.TrimSpace(r.Header.Get(headerXRealIP)); v != "" {
-		if net.ParseIP(v) != nil {
+	if !c.ignoreRealIP {
+		if v := strings.TrimSpace(r.Header.Get(headerXRealIP)); net.ParseIP(v) != nil {
 			return v
 		}
 	}

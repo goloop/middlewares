@@ -3,6 +3,9 @@
 Production-ready HTTP middleware для `net/http`, без сторонніх залежностей.
 Кожен middleware - це `func(http.Handler) http.Handler`.
 
+
+Передайте `NewBoundedMemoryRateLimitStore(maxKeys)` у `RateLimitConfig.Store`, щоб обмежити кількість ключів у пам’яті. При заповненні нові ключі отримують статус ліміту, а відомі зберігають свій бюджет. Якщо довірений проксі додає X-Forwarded-For і залишає X-Real-IP без перевірки, передайте `WithoutRealIPHeader()` до `RealIP`. CORS додає Vary для заголовків, від яких залежить відповідь.
+
 ## Зміст
 
 - [Композиція](#композиція)
