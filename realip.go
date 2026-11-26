@@ -122,7 +122,7 @@ func directIP(remoteAddr string) string {
 // value, is used only as a fallback and only when it is a valid IP. An empty
 // string is returned when no valid address is present.
 func (c *realIPConfig) forwardedIP(r *http.Request) string {
-	if xff := r.Header.Get(headerXForwardedFor); xff != "" {
+	if xff := strings.Join(r.Header.Values(headerXForwardedFor), ","); xff != "" {
 		parts := strings.Split(xff, ",")
 		for i := len(parts) - 1; i >= 0; i-- {
 			ip := strings.TrimSpace(parts[i])
