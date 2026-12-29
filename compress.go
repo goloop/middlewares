@@ -78,8 +78,9 @@ func defaultCompressTypes() map[string]bool {
 // Compress gzips responses for clients that accept it. It buffers the response
 // until it reaches the minimum size, then decides whether to compress based on
 // the status, existing Content-Encoding and Content-Type. It never compresses
-// HEAD responses, 204/304 replies, already-encoded bodies, text/event-stream
-// (server-sent events) or bodies below the minimum size. The Vary:
+// HEAD responses, 204/304 replies, partial content (206 or a Content-Range),
+// already-encoded bodies, text/event-stream (server-sent events) or bodies
+// below the minimum size. The Vary:
 // Accept-Encoding header is always set on a compressed response.
 func Compress(opts ...CompressOption) Middleware {
 	cfg := compressConfig{
@@ -273,11 +274,23 @@ func (c *compressWriter) compressible(h http.Header) bool {
 	if c.status == http.StatusNoContent || c.status == http.StatusNotModified {
 		return false
 	}
+	// A range is counted in bytes of the representation the client asked
+	// about. Compressing the slice would send bytes that are neither that
+	// range nor a whole gzip stream of the resource.
+	if c.status == http.StatusPartialContent || h.Get("Content-Range") != "" {
+		return false
+	}
 	if h.Get("Content-Encoding") != "" {
 		return false
 	}
 	ct := h.Get("Content-Type")
 	if ct == "" {
+		// A flush before the first byte leaves nothing to tell the type
+		// from. Guessing would label the response as plain text for good,
+		// so it goes out exactly as it would without this middleware.
+		if len(c.buf) == 0 {
+			return false
+		}
 		// Unknown yet: sniff from the buffered bytes.
 		ct = http.DetectContentType(c.buf)
 	}

@@ -21,7 +21,9 @@ type CORSOption func(*corsConfig)
 
 // WithAllowedOrigins sets the origins permitted to make cross-origin requests.
 // The special value "*" allows any origin. Nothing is allowed until this is
-// set.
+// set. An origin is a scheme, a host and an optional port; it is matched in
+// the lower-case form browsers send, so the case of a configured value and a
+// trailing slash on it do not matter.
 func WithAllowedOrigins(origins ...string) CORSOption {
 	return func(c *corsConfig) {
 		for _, o := range origins {
@@ -29,7 +31,7 @@ func WithAllowedOrigins(origins ...string) CORSOption {
 				c.allowAll = true
 				continue
 			}
-			c.origins[o] = true
+			c.origins[strings.ToLower(strings.TrimRight(o, "/"))] = true
 		}
 	}
 }

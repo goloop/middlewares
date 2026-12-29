@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"sync"
 	"time"
@@ -171,6 +172,12 @@ func setRateLimitHeaders(w http.ResponseWriter, limit int, res RateLimitResult) 
 // KeyByIP groups requests by client address, using the address [RealIP]
 // resolved when it ran.
 //
+// An IPv6 client is grouped by its /64 network, written as a prefix such as
+// "2001:db8:1:2::/64". That network is what one subscriber is given, and a
+// client inside it can pick a new address for every request; a budget per
+// address would be a budget per request. An IPv4 address written in its IPv6
+// form is counted as the IPv4 address it is.
+//
 // Read the note on RealIP before relying on this. Without WithTrustedProxies,
 // every client behind a reverse proxy resolves to the proxy's own address, so
 // this returns one key for all of them and the limit becomes a budget the
@@ -179,14 +186,32 @@ func setRateLimitHeaders(w http.ResponseWriter, limit int, res RateLimitResult) 
 func KeyByIP() func(*http.Request) string {
 	return func(r *http.Request) string {
 		if ip := RealIPFrom(r.Context()); ip != "" {
-			return ip
+			return clientKey(ip)
 		}
 		// Without RealIP in front, the peer address is all there is - and
 		// it has to lose its port first. Every connection from one client
 		// carries a different port, so keying on the pair would give each
 		// request a budget of its own and limit nobody.
-		return directIP(r.RemoteAddr)
+		return clientKey(directIP(r.RemoteAddr))
 	}
+}
+
+// clientKey turns an address into the key its client is limited by. Text
+// that is not an address is returned as it is.
+func clientKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	addr = addr.Unmap().WithZone("")
+	if addr.Is4() {
+		return addr.String()
+	}
+	prefix, err := addr.Prefix(64)
+	if err != nil {
+		return addr.String()
+	}
+	return prefix.String()
 }
 
 // KeyByHeader groups requests by a header value, for limits keyed by an API

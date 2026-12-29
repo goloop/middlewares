@@ -66,8 +66,12 @@ middlewares.RealIP(
 **Proxy trust model.** By default the direct peer address (`RemoteAddr`) is
 used and forwarded headers are ignored - otherwise any client could spoof
 `X-Forwarded-For`. Forwarded headers are honored only when `RemoteAddr` is
-inside a trusted proxy range: then `X-Real-IP` is preferred, else the left-most
-entry of `X-Forwarded-For`.
+inside a trusted proxy range. `X-Forwarded-For` is then read from right to
+left, skipping trusted proxies; the first address that is not one of them is
+the client, so an entry the client wrote itself on the left is never taken. An
+entry may carry a port or brackets (`198.51.100.4:51234`, `[2001:db8::5]:443`);
+a malformed one ends the walk. `X-Real-IP` is the fallback, unless
+`WithoutRealIPHeader()` turns it off.
 
 ## Recoverer
 
@@ -102,7 +106,9 @@ middlewares.Logger(
 
 Attributes: `method`, `path`, `status`, `bytes`, `duration`, and `request_id`
 when `RequestID` ran earlier. No work is done when the request is skipped or the
-logger is not enabled at the level.
+logger is not enabled at the level. A request whose handler panics is logged
+too - with status `500` unless a response had already started - and the panic
+goes on to `Recoverer` unchanged, so the two work in either order.
 
 `WithContextLogger()` additionally puts a request-scoped logger into the
 context, already carrying `request_id`, `method`, `path` (and `remote_ip` when
@@ -146,7 +152,9 @@ middlewares.Compress(
 
 **Compression skip rules.** A response is not compressed when: the client does
 not send `Accept-Encoding: gzip`; the method is `HEAD`; the status is `204` or
-`304`; a `Content-Encoding` is already set; the media type is not in the
+`304`; it is partial content (`206` or a `Content-Range`); a `Content-Encoding`
+is already set; the handler flushes before the first byte without naming a
+`Content-Type`; the media type is not in the
 compressible set; the media type is `text/event-stream`; or the body is smaller
 than the minimum. A compressed response sets `Content-Encoding: gzip`, drops
 `Content-Length` and adds `Vary: Accept-Encoding`. gzip writers are pooled.
@@ -190,6 +198,11 @@ A refused request gets the configured status, `Retry-After` and the
 `X-RateLimit-Limit`/`-Remaining`/`-Reset` headers; an allowed one gets the same
 headers minus `Retry-After`, so a client can slow down before it is refused.
 
+`KeyByIP` groups an IPv6 client by its `/64` network (the key looks like
+`2001:db8:1:2::/64`): that network belongs to one subscriber, and an address
+inside it is free to change with every request. An IPv4 address in its IPv6
+form is counted as the IPv4 address.
+
 The memory store is a token bucket, which is why there is no double burst at a
 window boundary the way a fixed window allows. It counts only what this
 process saw: behind a load balancer each instance keeps its own buckets, and a
@@ -223,7 +236,8 @@ middlewares.CORS(
 )
 ```
 
-Nothing is allowed until you name an origin. A preflight `OPTIONS` from an
+Nothing is allowed until you name an origin. The case of a configured origin
+and a trailing slash on it do not matter. A preflight `OPTIONS` from an
 allowed origin is answered with `204`. With credentials the specific origin is
 echoed (never `*`). A wildcard origin together with credentials is an invalid
 combination and **panics at construction**.

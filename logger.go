@@ -85,7 +85,9 @@ func WithContextLogger() LoggerOption {
 // Logger logs one line per request with method, path, status, response size and
 // duration, using log/slog. It does no work when the request is skipped or when
 // the logger is not enabled at the configured level. The request identifier
-// from RequestID, if present, is included.
+// from RequestID, if present, is included. A request whose handler panics is
+// logged too, with status 500 unless a response had already been started, and
+// the panic continues to whatever handles it.
 func Logger(opts ...LoggerOption) Middleware {
 	cfg := loggerConfig{
 		level:   slog.LevelInfo,
@@ -114,19 +116,32 @@ func Logger(opts ...LoggerOption) Middleware {
 
 			start := time.Now()
 			rw := wrapWriter(w)
-			next.ServeHTTP(rw, r)
 
-			attrs := []slog.Attr{
-				slog.String("method", r.Method),
-				slog.String("path", r.URL.Path),
-				slog.Int("status", rw.Status()),
-				slog.Int64("bytes", rw.Written()),
-				slog.Duration("duration", time.Since(start)),
-			}
-			if id := RequestIDFrom(r.Context()); id != "" {
-				attrs = append(attrs, slog.String("request_id", id))
-			}
-			logger.LogAttrs(r.Context(), cfg.level, cfg.message, attrs...)
+			// The line is written on the way out whichever way that is. A
+			// request whose handler panicked is the one most worth finding
+			// in the log, and it never reaches the statement after the call.
+			// Nothing is recovered here, so the panic goes on unchanged.
+			returned := false
+			defer func() {
+				status := rw.Status()
+				if !returned && !rw.wroteHeader {
+					status = http.StatusInternalServerError
+				}
+				attrs := []slog.Attr{
+					slog.String("method", r.Method),
+					slog.String("path", r.URL.Path),
+					slog.Int("status", status),
+					slog.Int64("bytes", rw.Written()),
+					slog.Duration("duration", time.Since(start)),
+				}
+				if id := RequestIDFrom(r.Context()); id != "" {
+					attrs = append(attrs, slog.String("request_id", id))
+				}
+				logger.LogAttrs(r.Context(), cfg.level, cfg.message, attrs...)
+			}()
+
+			next.ServeHTTP(rw, r)
+			returned = true
 		})
 	}
 }

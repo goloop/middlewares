@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -112,6 +113,26 @@ func (c *realIPConfig) trustedPeer(ip string) bool {
 	return false
 }
 
+// forwardedAddr returns the address in one X-Forwarded-For entry, or an empty
+// string when there is none. Some proxies append the port of the connection,
+// or write an IPv6 address in brackets; the address is what is wanted.
+func forwardedAddr(entry string) string {
+	s := strings.TrimSpace(entry)
+	if net.ParseIP(s) != nil {
+		return s
+	}
+	if host, port, err := net.SplitHostPort(s); err == nil && net.ParseIP(host) != nil {
+		if _, err := strconv.ParseUint(port, 10, 16); err == nil {
+			return host
+		}
+		return ""
+	}
+	if len(s) > 2 && s[0] == '[' && s[len(s)-1] == ']' && net.ParseIP(s[1:len(s)-1]) != nil {
+		return s[1 : len(s)-1]
+	}
+	return ""
+}
+
 // directIP extracts the host part of a RemoteAddr ("ip:port" or a bare ip).
 func directIP(remoteAddr string) string {
 	if host, _, err := net.SplitHostPort(remoteAddr); err == nil {
@@ -132,8 +153,8 @@ func (c *realIPConfig) forwardedIP(r *http.Request) string {
 	if xff := strings.Join(r.Header.Values(headerXForwardedFor), ","); xff != "" {
 		parts := strings.Split(xff, ",")
 		for i := len(parts) - 1; i >= 0; i-- {
-			ip := strings.TrimSpace(parts[i])
-			if net.ParseIP(ip) == nil {
+			ip := forwardedAddr(parts[i])
+			if ip == "" {
 				break // malformed chain: do not trust anything further left
 			}
 			if !c.trustedPeer(ip) {
