@@ -63,6 +63,16 @@ func Recoverer(opts ...RecovererOption) Middleware {
 					// The response is already committed; nothing safe to write.
 					return
 				}
+				// These headers describe the response the handler did not finish.
+				// With its Content-Length the client would wait for a body that
+				// never comes.
+				h := w.Header()
+				for _, name := range []string{
+					"Content-Length", "Content-Encoding", "Content-Range",
+					"Cache-Control", "Etag", "Last-Modified",
+				} {
+					h.Del(name)
+				}
 				if cfg.handler != nil {
 					cfg.handler(rw, r, rec)
 					return

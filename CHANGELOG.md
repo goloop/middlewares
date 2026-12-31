@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-31
+
+`Recoverer` removes Content-Length, Content-Encoding, Content-Range, Cache-Control, ETag and Last-Modified set before the panic: with the old length the client saw a broken 500 response. A refused `Hijack` under `Compress` no longer loses the status code the handler sets afterwards.
+
 ## [1.2.0] - 2026-12-29
 
 Group an IPv6 client by its /64 network in `KeyByIP`, and count an IPv4 address in its IPv6 form as that address. Leave partial content uncompressed and do not guess a content type on a flush before the first byte. Log a request whose handler panics. Read forwarded entries that carry a port or brackets. Match a configured CORS origin whatever its case or trailing slash.

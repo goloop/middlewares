@@ -323,10 +323,13 @@ func (c *compressWriter) Flush() {
 // upgrade). A hijacked connection is used raw and cannot be gzipped, so the
 // writer stops managing the response and forwards to the underlying one.
 func (c *compressWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
-	c.decided = true
-	c.passthrough = true
-	c.buf = nil
-	return http.NewResponseController(c.ResponseWriter).Hijack()
+	conn, rw, err := http.NewResponseController(c.ResponseWriter).Hijack()
+	if err == nil {
+		c.decided = true
+		c.passthrough = true
+		c.buf = nil
+	}
+	return conn, rw, err
 }
 
 // close finalizes the response: it emits a small buffered body uncompressed, or
